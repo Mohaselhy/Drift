@@ -322,6 +322,7 @@ private slots:
     void removeAssetsAndClipsRemovesReferencesAndUndoesAtomically();
     void moveAssetsToFolderIsOneUndoStep();
     void addClipsFromAssetsPlacesThemSequentially();
+    void appendImportedClipsToTimelineEnd();
     void moveTrackReordersAndRemapsSelection();
     void addTrackInsertsEmptyTrackByType();
     void renameTrackAndUndo();
@@ -4286,6 +4287,7 @@ void EditorStateTest::importImageSequenceAsVideoAsset()
     QCOMPARE(library.count(), 1);
 
     const QString id = library.assetIdAt(0);
+    QCOMPARE(finished.first().at(2).toStringList(), QStringList{id});
     QTRY_VERIFY_WITH_TIMEOUT(!library.isImportPending(id), 10000);
     QCOMPARE(library.count(), 1);
     const drift::AssetView asset = library.assetAt(0);
@@ -4836,6 +4838,42 @@ void EditorStateTest::addClipsFromAssetsPlacesThemSequentially()
             anyClipsLeft = true;
     }
     QVERIFY(!anyClipsLeft);
+}
+
+void EditorStateTest::appendImportedClipsToTimelineEnd()
+{
+    AssetLibrary library;
+    AppController state(&library);
+    drift::MediaAsset asset;
+    asset.id = QStringLiteral("append-video");
+    asset.name = QStringLiteral("append.mp4");
+    asset.path = QStringLiteral("/tmp/append.mp4");
+    asset.kind = drift::MediaKind::Video;
+    asset.durationUs = drift::secondsToUs(4.0);
+    state.project()->assets().insert(asset.id, asset);
+    state.project()->assetOrder().append(asset.id);
+    library.syncToProject();
+
+    // Start at zero and leave the playhead there; the second import must append anyway.
+    QVERIFY(state.addClipsFromAssets({asset.id}, true));
+    const drift::TimeUs firstEnd = state.project()->durationUs();
+    QVERIFY(firstEnd > 0);
+    state.setPlayheadSeconds(0.0);
+    QVERIFY(state.addClipsFromAssets({asset.id, asset.id}, true));
+    QCOMPARE(state.project()->durationUs(), firstEnd * 3);
+    bool found = false;
+    for (const drift::Track &track : state.project()->tracks()) {
+        if (track.clips.size() != 3)
+            continue;
+        QCOMPARE(track.clips.at(0).timelineStart, drift::TimeUs(0));
+        QCOMPARE(track.clips.at(1).timelineStart, firstEnd);
+        QCOMPARE(track.clips.at(2).timelineStart, firstEnd * 2);
+        found = true;
+    }
+    QVERIFY(found);
+    state.undo();
+    QCOMPARE(state.project()->durationUs(), firstEnd);
+    QVERIFY(!state.addClipsFromAssets({QStringLiteral("missing")}, true));
 }
 
 void EditorStateTest::moveTrackReordersAndRemapsSelection()

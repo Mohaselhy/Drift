@@ -87,7 +87,7 @@ public:
     // be streamed out of the content provider before FFmpeg can open it, and doing that inline
     // froze the app for minutes on a handful of 4K clips. Returns false when an import is already
     // running; progress arrives as importProgress and the rows exist by the time importFinished
-    // is emitted.
+    // is emitted, with the IDs in import order (including existing assets).
     //
     // sequencePaths are image-sequence asset paths (see imageSequenceImportPath): they need no
     // copy stage, so they join the imported paths as they are and count as materialized. urls may
@@ -329,7 +329,7 @@ signals:
     void countChanged();
     void importingChanged();
     void importProgress(int done, int total, const QString &name);
-    void importFinished(int materialized, int failed);
+    void importFinished(int materialized, int failed, const QStringList &assetIds);
     // Fired when probe/thumb/audio metadata lands so unlink affordances can refresh.
     void assetMetadataChanged(const QString &assetId);
     // Narrower than assetMetadataChanged: only for a change to a *card-level* field the bin grid

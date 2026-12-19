@@ -1077,17 +1077,17 @@ void AppController::addClipFromAsset(int assetIndex)
     selectClip(trackIndex, newClipIndex);
 }
 
-void AppController::addClipsFromAssets(const QStringList &assetIds)
+bool AppController::addClipsFromAssets(const QStringList &assetIds, bool appendToEnd)
 {
     if (!m_assetLibrary || assetIds.isEmpty())
-        return;
+        return false;
 
     const drift::Project before = m_project;
     // Advances by each clip's duration as it's placed, so the batch reads as one sequence
     // rather than every clip landing at the playhead on top of each other. Shared across
     // tracks: two clips of the same kind stay back to back; a kind change (video, then audio)
     // still keeps its place in the sequence rather than resetting to the playhead.
-    drift::TimeUs cursor = m_playheadUs;
+    drift::TimeUs cursor = appendToEnd ? m_project.durationUs() : m_playheadUs;
     int lastTrackIndex = -1;
     int lastClipIndex = -1;
 
@@ -1118,8 +1118,9 @@ void AppController::addClipsFromAssets(const QStringList &assetIds)
         // See addClipFromAsset: placement must size against the trimmed length, not the asset's
         // full duration, or a trimmed clip gets pushed past a neighbour it would fit next to.
         const drift::TimeUs placementDuration = trimmedClipDurationUs(asset, duration);
+        // Appending must not snap backwards to a marker or a nearby cut.
         const drift::TimeUs start = drift::resolveClipStart(m_project, track, -1, cursor,
-                                                            placementDuration, m_snapEnabled, cursor);
+                                                            placementDuration, !appendToEnd && m_snapEnabled, cursor);
 
         drift::Clip clip;
         clip.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1147,11 +1148,12 @@ void AppController::addClipsFromAssets(const QStringList &assetIds)
     }
 
     if (lastTrackIndex < 0)
-        return;
+        return false;
 
     pushProjectEdit(before, tr("Clips added"));
     finishEdit(tr("Clips added"));
     selectClip(lastTrackIndex, lastClipIndex);
+    return true;
 }
 
 bool AppController::trackAcceptsAsset(int trackIndex, int assetIndex) const

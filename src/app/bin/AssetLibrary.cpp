@@ -2715,7 +2715,7 @@ bool AssetLibrary::importUrlsAsync(const QList<QUrl> &urls, const QStringList &s
     if (m_importing)
         return false;
     if (urls.isEmpty() && sequencePaths.isEmpty()) {
-        emit importFinished(0, 0);
+        emit importFinished(0, 0, {});
         return true;
     }
 
@@ -2734,13 +2734,13 @@ bool AssetLibrary::importUrlsAsync(const QList<QUrl> &urls, const QStringList &s
         Materialized result = watcher->result();
         result.paths.append(sequencePaths);
 
-        // The rows have to exist before importFinished lands: AndroidHome walks countBefore..count
-        // and turns every new asset into a clip the moment it sees the signal.
-        importFiles(result.paths, result.sourceUris, destinationFolderId);
+        // The rows have to exist before importFinished lands. Return the actual IDs, including
+        // reused bin rows, so callers can place exactly the selected files after probing.
+        const QStringList assetIds = importFilesReturningIds(result.paths, result.sourceUris, destinationFolderId);
 
         m_importing = false;
         emit importingChanged();
-        emit importFinished(result.paths.size(), result.failed);
+        emit importFinished(result.paths.size(), result.failed, assetIds);
     });
 
     watcher->setFuture(QtConcurrent::run([this, urls, total]() {

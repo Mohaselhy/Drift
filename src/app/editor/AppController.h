@@ -880,7 +880,8 @@ public:
     // track (creating one if needed, exactly like addClipFromAsset), placed back to back in
     // the given order starting at the playhead — not all stacked on top of each other at the
     // same start time. One undo step for the whole batch.
-    Q_INVOKABLE void addClipsFromAssets(const QStringList &assetIds);
+    // Automatic imports may append at the end of the active timeline instead.
+    Q_INVOKABLE bool addClipsFromAssets(const QStringList &assetIds, bool appendToEnd = false);
     Q_INVOKABLE void addClipFromAssetAt(int assetIndex, int trackIndex, double atSeconds);
     Q_INVOKABLE void addClipFromAssetOnNewTrack(int assetIndex, double atSeconds);
     // Same, but the new track goes at insertIndex rather than always on top, so
