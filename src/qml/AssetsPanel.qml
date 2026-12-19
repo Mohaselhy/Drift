@@ -9,14 +9,15 @@ PanelFrame {
     // When true (Android bottom sheet), hide the side tab rail — the phone
     // bottom rail already picks the active library tab.
     property bool sheetMode: false
+    property bool appendImportedVideos: false
     // Pins the panel to one tab and drops the rail: the standalone "Library tab" workspace panes.
     property string lockedTab: ""
     readonly property bool locked: lockedTab !== ""
     readonly property bool railHidden: sheetMode || locked
     readonly property var selectedMediaAssetIds: mediaBrowser.item?.selectedAssetIds ?? []
 
-    // One of the click-to-add tabs (text, subtitles, stickers, shapes) put a clip
-    // on the timeline. The phone shell closes the sheet on this; desktop, where
+    // A click-to-add tab or automatic video import placed a clip on the timeline.
+    // The phone shell closes the sheet on this; desktop, where
     // the panel is docked, simply leaves it unconnected.
     signal addCompleted()
     // The slot paints the docked surface. Sheet mode draws nothing so the
@@ -70,21 +71,25 @@ PanelFrame {
 
     // True while an import is running, so the panel can show progress. The folder walk counts:
     // it is the half that can take a while on a deep tree or a sandboxed (portal) mount.
-    readonly property bool importing: AssetLibrary.importing || EditorState.bin.importingFolder
+    readonly property bool importing: MediaImport.importing
 
     // A single id goes through the existing single-asset add so that case is byte-for-byte the
     // behavior it always was; only an actual multi-selection goes through the batch add, which
     // places each clip back to back in selection order instead of stacking them all at the
     // playhead.
-    function requestAddToTimeline(assetIds) {
+    function requestAddToTimeline(assetIds, appendToEnd) {
         if (assetIds.length === 0)
             return
 
         function runAdd() {
-            if (assetIds.length === 1)
+            if (appendToEnd) {
+                if (EditorState.addClipsFromAssets(assetIds, true))
+                    root.addCompleted()
+            } else if (assetIds.length === 1) {
                 EditorState.addClipFromAsset(AssetLibrary.indexOfId(assetIds[0]))
-            else
+            } else {
                 EditorState.addClipsFromAssets(assetIds)
+            }
         }
 
         // On a pristine project, the first video/image clip offers to set up the canvas
@@ -720,7 +725,16 @@ PanelFrame {
         var urls = FileDialogs.openFiles(qsTr("Import Media"),
                                          [AssetLibrary.mediaNameFilter(),
                                           qsTr("All Files (*)")])
-        root.importUrlsReporting(urls)
+        if (!root.appendImportedVideos) {
+            root.importUrlsReporting(urls)
+            return
+        }
+        MediaImport.importUrls(urls, false, function (added, assetIds) {
+            if (!assetIds)
+                return
+            const videos = assetIds.filter(id => AssetLibrary.assetAt(AssetLibrary.indexOfId(id)).kind === "video")
+            root.requestAddToTimeline(videos, true)
+        })
     }
 
     // Imports a whole directory: a new bin folder mirrors the picked folder (and everything

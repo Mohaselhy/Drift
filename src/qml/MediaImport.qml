@@ -19,7 +19,8 @@ QtObject {
     property int _requested: 0
     property int _countBefore: 0
     property bool _fromDrop: false
-    // Invoked with the number of assets actually added, once the import settles.
+    // Invoked with the number of newly added assets and the successfully probed IDs
+    // from this import (including files already in the bin), once it settles.
     property var _onFinished: null
 
     // Set by the host window: function(found, done) shows the image-sequence sheet and later
@@ -32,6 +33,7 @@ QtObject {
     property var _awaitCallback: null
 
     readonly property bool importing: AssetLibrary.importing || EditorState.bin.importingFolder
+                                      || mediaImport._onFinished !== null
 
     function importUrls(urls, fromDrop, onFinished) {
         if (!urls || urls.length === 0)
@@ -97,7 +99,7 @@ QtObject {
         // which also meant the "Importing…" overlay was set and cleared inside one JS turn and
         // never painted at all.
         const before = AssetLibrary.count
-        if (!AssetLibrary.importUrlsAsync(urls, sequencePaths)) {
+        if (mediaImport._onFinished !== null || !AssetLibrary.importUrlsAsync(urls, sequencePaths)) {
             Toasts.warning(qsTr("An import is already running."))
             return false
         }
@@ -203,6 +205,10 @@ QtObject {
             if (mediaImport._awaitIds.length > 0 && mediaImport._probesSettled())
                 mediaImport._flushAwait()
         }
+        function onRowsRemoved() {
+            if (mediaImport._awaitIds.length > 0 && mediaImport._probesSettled())
+                mediaImport._flushAwait()
+        }
     }
 
     // A probe that wedges emits nothing at all, and the caller must not be stranded — on the
@@ -276,7 +282,7 @@ QtObject {
 
     property Connections _finishWatch: Connections {
         target: AssetLibrary
-        function onImportFinished(materialized, failed) {
+        function onImportFinished(materialized, failed, assetIds) {
             const requested = mediaImport._requested
             if (requested <= 0)
                 return
@@ -305,10 +311,9 @@ QtObject {
             if (!mediaImport._onFinished)
                 return
 
-            let ids = []
-            for (let i = mediaImport._countBefore; i < AssetLibrary.count; ++i)
-                ids.push(AssetLibrary.assetIdAt(i))
-
+            // Use the actual import result, not a range of bin rows. Re-imported
+            // files reuse an existing row and must still be available to the caller.
+            const ids = Array.from(assetIds)
             mediaImport.awaitProbes(ids, function () {
                 // Recounted rather than reusing `added` above: a probe that fails removes its
                 // row, so the real count can be lower by now — and the callers turn this number
@@ -317,7 +322,8 @@ QtObject {
                 const done = mediaImport._onFinished
                 mediaImport._onFinished = null
                 if (done)
-                    done(settled)
+                    done(settled, ids.filter(id => AssetLibrary.indexOfId(id) >= 0
+                                                 && !AssetLibrary.isImportPending(id)))
             })
         }
     }

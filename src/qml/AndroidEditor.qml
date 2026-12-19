@@ -747,6 +747,8 @@ Item {
             id: assetsPanel
             anchors.fill: parent
             sheetMode: true
+            appendImportedVideos: true
+            // Imported videos and the click-to-add tabs close the sheet after placing a clip.
             // Text, subtitles, stickers and shapes land at the playhead the moment
             // they are tapped, so the sheet has done its job and is now covering
             // the result.
